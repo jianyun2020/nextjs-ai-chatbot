@@ -1,16 +1,24 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { getToken } from "next-auth/jwt";
-import { guestRegex, isDevelopmentEnvironment } from "./lib/constants";
+import {
+  guestRegex,
+  isDevelopmentEnvironment,
+  isTestEnvironment,
+} from "./lib/constants";
 
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
   /*
    * Playwright starts the dev server and requires a 200 status to
-   * begin the tests, so this ensures that the tests can start
+   * begin the tests, so this ensures that the tests can start.
+   * Only available in development/test environments.
    */
   if (pathname.startsWith("/ping")) {
-    return new Response("pong", { status: 200 });
+    if (isDevelopmentEnvironment || isTestEnvironment) {
+      return new Response("pong", { status: 200 });
+    }
+    return new Response("Not Found", { status: 404 });
   }
 
   if (pathname.startsWith("/api/auth")) {

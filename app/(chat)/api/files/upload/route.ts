@@ -4,6 +4,9 @@ import { z } from "zod";
 
 import { auth } from "@/app/(auth)/auth";
 
+const pathSeparatorRegex = /[/\\]/;
+const unsafeFilenameCharsRegex = /[^a-zA-Z0-9._-]/g;
+
 // Use Blob instead of File since File is not available in Node.js environment
 const FileSchema = z.object({
   file: z
@@ -47,7 +50,13 @@ export async function POST(request: Request) {
     }
 
     // Get filename from formData since Blob doesn't have name property
-    const filename = (formData.get("file") as File).name;
+    const rawFilename = (formData.get("file") as File).name;
+    // Sanitize filename: strip path traversal sequences and non-alphanumeric chars (except .-_)
+    const filename =
+      rawFilename
+        .split(pathSeparatorRegex)
+        .pop()
+        ?.replace(unsafeFilenameCharsRegex, "_") ?? "upload";
     const fileBuffer = await file.arrayBuffer();
 
     try {
