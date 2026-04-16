@@ -2,14 +2,17 @@
 
 import { generateText, type UIMessage } from "ai";
 import { cookies } from "next/headers";
+import { auth } from "@/app/(auth)/auth";
 import type { VisibilityType } from "@/components/visibility-selector";
-import { myProvider } from "@/lib/ai/providers";
 import { titlePrompt } from "@/lib/ai/prompts";
+import { myProvider } from "@/lib/ai/providers";
 import {
   deleteMessagesByChatIdAfterTimestamp,
+  getChatById,
   getMessageById,
   updateChatVisibilityById,
 } from "@/lib/db/queries";
+import { ChatSDKError } from "@/lib/errors";
 import { getTextFromMessage } from "@/lib/utils";
 
 export async function saveChatModelAsCookie(model: string) {
@@ -32,7 +35,23 @@ export async function generateTitleFromUserMessage({
 }
 
 export async function deleteTrailingMessages({ id }: { id: string }) {
+  const session = await auth();
+
+  if (!session?.user) {
+    throw new ChatSDKError("unauthorized:chat");
+  }
+
   const [message] = await getMessageById({ id });
+
+  if (!message) {
+    throw new ChatSDKError("not_found:chat");
+  }
+
+  const chat = await getChatById({ id: message.chatId });
+
+  if (!chat || chat.userId !== session.user.id) {
+    throw new ChatSDKError("forbidden:chat");
+  }
 
   await deleteMessagesByChatIdAfterTimestamp({
     chatId: message.chatId,
@@ -47,5 +66,17 @@ export async function updateChatVisibility({
   chatId: string;
   visibility: VisibilityType;
 }) {
+  const session = await auth();
+
+  if (!session?.user) {
+    throw new ChatSDKError("unauthorized:chat");
+  }
+
+  const chat = await getChatById({ id: chatId });
+
+  if (!chat || chat.userId !== session.user.id) {
+    throw new ChatSDKError("forbidden:chat");
+  }
+
   await updateChatVisibilityById({ chatId, visibility });
 }

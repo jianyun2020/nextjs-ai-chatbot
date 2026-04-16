@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { auth } from "@/app/(auth)/auth";
 import type { ArtifactKind } from "@/components/artifact";
 import {
@@ -6,6 +7,12 @@ import {
   saveDocument,
 } from "@/lib/db/queries";
 import { ChatSDKError } from "@/lib/errors";
+
+const documentPostBodySchema = z.object({
+  content: z.string(),
+  title: z.string().min(1).max(500),
+  kind: z.enum(["text", "code", "image", "sheet"]),
+});
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
@@ -56,12 +63,22 @@ export async function POST(request: Request) {
     return new ChatSDKError("not_found:document").toResponse();
   }
 
-  const {
-    content,
-    title,
-    kind,
-  }: { content: string; title: string; kind: ArtifactKind } =
-    await request.json();
+  let content: string;
+  let title: string;
+  let kind: ArtifactKind;
+
+  try {
+    const json = await request.json();
+    const parsed = documentPostBodySchema.parse(json);
+    content = parsed.content;
+    title = parsed.title;
+    kind = parsed.kind;
+  } catch (_) {
+    return new ChatSDKError(
+      "bad_request:api",
+      "Invalid document body. content (string), title (string), and kind (text|code|image|sheet) are required."
+    ).toResponse();
+  }
 
   const documents = await getDocumentsById({ id });
 
